@@ -73,6 +73,14 @@ from .session import (
     list_session_files,
     set_active_session_path,
 )
+from .skills import (
+    DEFAULT_SKILLS_DIR,
+    discover_skills,
+    format_skills_context,
+    load_selected_skills,
+    skill_to_dict,
+    write_skill_template,
+)
 from .summary import (
     DEFAULT_SUMMARY_KEEP_RECENT,
     DEFAULT_SUMMARY_THRESHOLD,
@@ -191,6 +199,15 @@ def _default_mcp_enabled() -> bool:
     return bool(_app_config().mcp_enabled) if _app_config().mcp_enabled is not None else False
 
 
+def _default_skills_dir() -> str:
+    return _app_config().skills_dir or str(DEFAULT_SKILLS_DIR)
+
+
+def _default_skills() -> Optional[str]:
+    values = _app_config().skills
+    return ",".join(values) if values else None
+
+
 def _default_tool_policy() -> str:
     return _app_config().tool_policy or "ask"
 
@@ -222,6 +239,12 @@ def _parse_tool_names(value: Optional[str]) -> list[str] | None:
         return None
     names = [item.strip() for item in value.split(",") if item.strip()]
     return names or None
+
+
+def _parse_skill_names(value: Optional[str]) -> list[str]:
+    if value is None:
+        return []
+    return [item.strip() for item in value.split(",") if item.strip()]
 
 
 def _validate_tool_policy_value(name: str, value: Optional[str]) -> Optional[str]:
@@ -490,6 +513,9 @@ def _ask_run_options(
     mcp: bool,
     mcp_tool_count: int,
     mcp_error: str | None,
+    skills_dir: str,
+    skills: list[str],
+    skills_error: str | None,
 ) -> dict:
     return {
         **_effective_model_metadata(),
@@ -524,6 +550,9 @@ def _ask_run_options(
         "mcp": mcp,
         "mcp_tool_count": mcp_tool_count,
         "mcp_error": mcp_error,
+        "skills_dir": skills_dir,
+        "skills": skills,
+        "skills_error": skills_error,
     }
 
 
@@ -650,6 +679,8 @@ def config_init_command(
     project_rag: bool = typer.Option(_default_project_rag(), "--project-rag/--no-project-rag", help="Default ask project-context retrieval behavior."),
     project_rag_limit: int = typer.Option(_default_project_rag_limit(), "--project-rag-limit", help="Default project-context retrieval limit."),
     mcp_enabled: Optional[bool] = typer.Option(None, "--mcp-enabled/--no-mcp-enabled", help="Default whether ask loads configured MCP tools."),
+    skills_dir: str = typer.Option(_default_skills_dir(), "--skills-dir", help="Default directory for Markdown skill files."),
+    skills: Optional[str] = typer.Option(_default_skills(), "--skill", help="Comma-separated default skill names to load."),
 ) -> None:
     """生成非密钥配置文件。"""
     new_config = PiPythonLiteConfig(
@@ -684,6 +715,8 @@ def config_init_command(
         project_rag=project_rag,
         project_rag_limit=project_rag_limit,
         mcp_enabled=mcp_enabled,
+        skills_dir=skills_dir,
+        skills=_parse_skill_names(skills),
     )
     try:
         path = write_config(new_config, config, overwrite=overwrite)
@@ -744,6 +777,8 @@ def ask(
     tool_allow: Optional[str] = typer.Option(_default_tool_allow(), "--tool-allow", help="Comma-separated tools to auto-allow."),
     tool_deny: Optional[str] = typer.Option(_default_tool_deny(), "--tool-deny", help="Comma-separated tools to deny."),
     mcp: bool = typer.Option(_default_mcp_enabled(), "--mcp/--no-mcp", help="Load configured MCP server tools for this run."),
+    skills_dir: str = typer.Option(_default_skills_dir(), "--skills-dir", help="Directory containing Markdown skill files."),
+    skills: Optional[str] = typer.Option(_default_skills(), "--skill", help="Comma-separated skill names or skill Markdown paths to load."),
 ) -> None:
     """向 LangGraph agent 提问一次，类似 pi 的 print mode。"""
     started_at = time.time()
@@ -767,6 +802,15 @@ def ask(
         except (OSError, ValueError, MCPError) as exc:
             mcp_error = f"{type(exc).__name__}: {exc}"
     agent_tools = [definition.to_langchain_tool() for definition in agent_tool_definitions]
+    selected_skill_names = _parse_skill_names(skills)
+    skills_context = ""
+    skills_error: str | None = None
+    try:
+        loaded_skills = load_selected_skills(selected_skill_names, skills_dir=skills_dir)
+        skills_context = format_skills_context(loaded_skills)
+    except (OSError, ValueError) as exc:
+        loaded_skills = []
+        skills_error = f"{type(exc).__name__}: {exc}"
 
     options = _ask_run_options(
         session=session,
@@ -795,6 +839,9 @@ def ask(
         mcp=mcp,
         mcp_tool_count=mcp_tool_count,
         mcp_error=mcp_error,
+        skills_dir=skills_dir,
+        skills=[skill.name for skill in loaded_skills] if loaded_skills else selected_skill_names,
+        skills_error=skills_error,
     )
     langsmith_status = None
     summary_result: SummaryCompressionResult | None = None
@@ -848,6 +895,8 @@ def ask(
             console.print(f"[yellow]Project RAG unavailable: {project_error}[/yellow]")
         if mcp_error and not debug:
             console.print(f"[yellow]MCP tools unavailable: {mcp_error}[/yellow]")
+        if skills_error and not debug:
+            console.print(f"[yellow]Skills unavailable: {skills_error}[/yellow]")
         combined_rag_context = _join_contexts(rag_context, project_context)
         combined_rag_error = _join_errors(rag_error, project_error)
         store.append("user", prompt)
@@ -858,6 +907,7 @@ def ask(
                 tools=agent_tools,
                 tool_definitions=agent_tool_definitions,
                 history_messages=history_messages,
+                skills_context=skills_context,
                 summary_memory=summary_memory,
                 rag_memory=combined_rag_context,
                 permission_callback=_policy_permission_callback(selected_tool_policy),
@@ -879,6 +929,7 @@ def ask(
                 tools=agent_tools,
                 tool_definitions=agent_tool_definitions,
                 history_messages=history_messages,
+                skills_context=skills_context,
                 summary_memory=summary_memory,
                 rag_memory=combined_rag_context,
                 permission_callback=_policy_permission_callback(selected_tool_policy),
@@ -906,6 +957,20 @@ def ask(
                 console.print(Panel(summary_error, title="摘要压缩错误", border_style="red"))
             console.print(Panel(str(bool(rag_context)), title="RAG 记忆已加载", border_style="blue"))
             console.print(Panel(str(bool(project_context)), title="项目上下文已加载", border_style="blue"))
+            console.print(
+                Panel(
+                    "\n".join(
+                        [
+                            f"skills_dir={skills_dir}",
+                            f"selected={','.join(selected_skill_names) or '-'}",
+                            f"loaded={','.join(skill.name for skill in loaded_skills) or '-'}",
+                            f"error={skills_error}",
+                        ]
+                    ),
+                    title="Skills",
+                    border_style="blue" if not skills_error else "red",
+                )
+            )
             console.print(
                 Panel(
                     "\n".join(
@@ -1107,6 +1172,8 @@ def _format_replay_preview(record: RunRecord, replay_session: Path | None) -> st
         "tool_deny": options.get("tool_deny"),
         "mcp": options.get("mcp"),
         "mcp_tool_count": options.get("mcp_tool_count"),
+        "skills_dir": options.get("skills_dir"),
+        "skills": options.get("skills"),
     }
     return json.dumps(preview, ensure_ascii=False, indent=2, sort_keys=True)
 
@@ -1162,6 +1229,8 @@ def run_replay_command(
         tool_allow=_replay_tool_list_option(record, "tool_allow", _default_tool_allow()),
         tool_deny=_replay_tool_list_option(record, "tool_deny", _default_tool_deny()),
         mcp=bool(_replay_option(record, "mcp", _default_mcp_enabled())),
+        skills_dir=str(_replay_option(record, "skills_dir", _default_skills_dir())),
+        skills=_replay_tool_list_option(record, "skills", _default_skills()),
     )
 
 
@@ -1687,6 +1756,8 @@ def chat_command(
     tool_allow: Optional[str] = typer.Option(_default_tool_allow(), "--tool-allow", help="Comma-separated tools to auto-allow."),
     tool_deny: Optional[str] = typer.Option(_default_tool_deny(), "--tool-deny", help="Comma-separated tools to deny."),
     mcp: bool = typer.Option(_default_mcp_enabled(), "--mcp/--no-mcp", help="Load configured MCP server tools for each chat turn."),
+    skills_dir: str = typer.Option(_default_skills_dir(), "--skills-dir", help="Directory containing Markdown skill files."),
+    skills: Optional[str] = typer.Option(_default_skills(), "--skill", help="Comma-separated skill names or skill Markdown paths to load."),
 ) -> None:
     """启动 Rich + prompt_toolkit 终端连续对话模式。"""
     try:
@@ -1721,6 +1792,7 @@ def chat_command(
                     f"rag={rag}",
                     f"stream={stream and not debug}",
                     f"mcp={mcp}",
+                    f"skills={skills or '-'}",
                     f"memory_uri={memory_uri}",
                     f"tool_policy={selected_tool_policy.default}",
                     "type /help for commands, /exit to leave",
@@ -1869,6 +1941,8 @@ def chat_command(
                 tool_allow=tool_allow,
                 tool_deny=tool_deny,
                 mcp=mcp,
+                skills_dir=skills_dir,
+                skills=skills,
             )
         except Exception as exc:
             console.print(Panel(f"{type(exc).__name__}: {exc}", title="Chat Turn Error", border_style="red"))
@@ -1905,6 +1979,8 @@ def tui_command(
     tool_allow: Optional[str] = typer.Option(_default_tool_allow(), "--tool-allow", help="Comma-separated tools to auto-allow."),
     tool_deny: Optional[str] = typer.Option(_default_tool_deny(), "--tool-deny", help="Comma-separated tools to deny."),
     mcp: bool = typer.Option(_default_mcp_enabled(), "--mcp/--no-mcp", help="Load configured MCP server tools for TUI ask turns."),
+    skills_dir: str = typer.Option(_default_skills_dir(), "--skills-dir", help="Directory containing Markdown skill files."),
+    skills: Optional[str] = typer.Option(_default_skills(), "--skill", help="Comma-separated skill names or skill Markdown paths to load."),
 ) -> None:
     """启动 Textual 全屏终端 UI。"""
     try:
@@ -1949,6 +2025,8 @@ def tui_command(
             tool_allow=tool_allow,
             tool_deny=tool_deny,
             mcp=mcp,
+            skills_dir=skills_dir,
+            skills=skills,
             project_root=_default_project_root(),
             project_include=_default_project_include(),
             project_exclude=_default_project_exclude(),
@@ -1967,6 +2045,62 @@ def tools_command() -> None:
             f"- {definition.name} ({definition.category}/{definition.danger_level}/network={network}/confirm={confirm}): "
             f"{definition.description}"
         )
+
+
+@app.command("skills-list")
+def skills_list_command(
+    skills_dir: str = typer.Option(_default_skills_dir(), "--skills-dir", help="Directory containing Markdown skill files."),
+    json_output: bool = typer.Option(False, "--json", help="Print JSON instead of a table."),
+) -> None:
+    """列出本地 Markdown skills。"""
+    try:
+        skills = discover_skills(skills_dir)
+    except OSError as exc:
+        console.print(f"[red]{exc}[/red]")
+        raise typer.Exit(1) from exc
+
+    if json_output:
+        console.print(json.dumps([skill_to_dict(skill) for skill in skills], ensure_ascii=False, indent=2))
+        return
+    if not skills:
+        console.print("(no skills found)")
+        return
+    table = Table("name", "description", "tags", "path")
+    for skill in skills:
+        table.add_row(skill.name, skill.description or "-", ",".join(skill.tags) or "-", str(skill.path))
+    console.print(table)
+
+
+@app.command("skills-show")
+def skills_show_command(
+    name: str = typer.Argument(..., help="Skill name or Markdown path."),
+    skills_dir: str = typer.Option(_default_skills_dir(), "--skills-dir", help="Directory containing Markdown skill files."),
+) -> None:
+    """查看某个 skill 的内容。"""
+    try:
+        skill = load_selected_skills([name], skills_dir=skills_dir)[0]
+    except OSError as exc:
+        console.print(f"[red]{exc}[/red]")
+        raise typer.Exit(1) from exc
+    metadata = json.dumps(skill_to_dict(skill), ensure_ascii=False, indent=2)
+    console.print(Panel(metadata, title="Skill Metadata", border_style="blue"))
+    console.print(Panel(skill.body or "(empty)", title=f"Skill: {skill.name}", border_style="cyan"))
+
+
+@app.command("skills-init")
+def skills_init_command(
+    name: str = typer.Argument(..., help="Skill name to create."),
+    skills_dir: str = typer.Option(_default_skills_dir(), "--skills-dir", help="Directory to write the skill into."),
+    description: str = typer.Option("", "--description", help="Skill description."),
+    overwrite: bool = typer.Option(False, "--overwrite", help="Overwrite an existing skill."),
+) -> None:
+    """创建一个本地 skill Markdown 模板。"""
+    try:
+        path = write_skill_template(name, skills_dir=skills_dir, description=description, overwrite=overwrite)
+    except (OSError, FileExistsError) as exc:
+        console.print(f"[red]{exc}[/red]")
+        raise typer.Exit(1) from exc
+    console.print(f"wrote skill template to {path}")
 
 
 @app.command("mcp-tools")

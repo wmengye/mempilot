@@ -20,6 +20,14 @@ Do not commit:
 The repository includes `.env.example` as a template with placeholder values
 only.
 
+## Skills
+
+Skills are local Markdown instructions loaded into the agent context. Treat
+committed skills as trusted project guidance.
+
+Do not put secrets, private credentials, machine-specific paths, or sensitive
+customer data into skill files.
+
 ## Tool Risk Levels
 
 Tools carry danger-level metadata:

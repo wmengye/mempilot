@@ -18,6 +18,7 @@ from .config import DEFAULT_CONFIG_PATH, PiPythonLiteConfig, load_config
 from .memory import DEFAULT_COLLECTION, DEFAULT_RAG_LIMIT, create_embedding_provider
 from .observability import configure_langsmith
 from .session import get_active_session_path
+from .skills import DEFAULT_SKILLS_DIR, discover_skills
 from .tool_policy import policy_from_config
 from .tools import TOOL_DEFINITIONS
 
@@ -136,6 +137,17 @@ def run_doctor(*, check_milvus: bool = False) -> list[DoctorCheck]:
         "ok" if config.mcp_servers else "warn",
         f"enabled={bool(config.mcp_enabled)} servers={len(config.mcp_servers or [])}; use mcp-tools to test discovery",
     )
+    skills_dir = config.skills_dir or str(DEFAULT_SKILLS_DIR)
+    try:
+        skills = discover_skills(skills_dir)
+        _add(
+            checks,
+            "skills",
+            "ok" if skills else "warn",
+            f"dir={skills_dir} discovered={len(skills)} defaults={','.join(config.skills or []) or '-'}",
+        )
+    except Exception as exc:
+        _add(checks, "skills", "error", f"{type(exc).__name__}: {exc}")
 
     if check_milvus:
         _check_milvus(

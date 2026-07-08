@@ -50,6 +50,8 @@ class PiPythonLiteConfig:
     project_rag_limit: int | None = None
     mcp_enabled: bool | None = None
     mcp_servers: list[dict[str, Any]] | None = None
+    skills_dir: str | None = None
+    skills: list[str] | None = None
 
 
 def _positive_int(name: str, value: Any) -> int | None:
@@ -157,6 +159,8 @@ def config_from_dict(raw: dict[str, Any]) -> PiPythonLiteConfig:
         project_rag_limit=_positive_int("project_rag_limit", raw.get("project_rag_limit")),
         mcp_enabled=_optional_bool("mcp_enabled", raw.get("mcp_enabled")),
         mcp_servers=_optional_dict_list("mcp_servers", raw.get("mcp_servers")),
+        skills_dir=_optional_str("skills_dir", raw.get("skills_dir")),
+        skills=_optional_str_list("skills", raw.get("skills")),
     )
 
 

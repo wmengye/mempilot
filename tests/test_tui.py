@@ -46,6 +46,8 @@ def _options() -> TuiOptions:
         tool_allow="write_file_tool",
         tool_deny="run_bash_tool",
         mcp=True,
+        skills_dir="skills",
+        skills="python-coding,rag-debug",
         project_root=".",
         project_include="README.md,src/**/*.py",
         project_exclude=".env,tmp/**",
@@ -88,6 +90,8 @@ def test_build_ask_command_includes_memory_project_and_policy_options() -> None:
     assert command[command.index("--tool-command-policy") + 1] == "deny"
     assert command[command.index("--tool-allow") + 1] == "write_file_tool"
     assert "--mcp" in command
+    assert command[command.index("--skills-dir") + 1] == "skills"
+    assert command[command.index("--skill") + 1] == "python-coding,rag-debug"
 
 
 def test_build_project_search_command_targets_project_memory() -> None:

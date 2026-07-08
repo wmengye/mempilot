@@ -161,11 +161,14 @@ def _always_requires_permission(definition: ToolDefinition | None) -> bool:
 def _build_initial_messages(
     prompt: str,
     history_messages: list[BaseMessage] | None = None,
+    skills_context: str | None = None,
     summary_memory: str | None = None,
     rag_memory: str | None = None,
 ) -> list[BaseMessage]:
     """组装发给模型的初始消息，包含三层记忆和当前输入。"""
     messages: list[BaseMessage] = [SystemMessage(content=AGENT_SYSTEM_PROMPT)]
+    if skills_context:
+        messages.append(SystemMessage(content=skills_context))
     if summary_memory:
         messages.append(SystemMessage(content=f"{SUMMARY_MEMORY_SYSTEM_PROMPT}\n\n{summary_memory}"))
     if rag_memory:
@@ -226,6 +229,7 @@ def run_agent_with_trace(
     tools: list[BaseTool] | None = None,
     tool_definitions: list[ToolDefinition] | None = None,
     history_messages: list[BaseMessage] | None = None,
+    skills_context: str | None = None,
     summary_memory: str | None = None,
     rag_memory: str | None = None,
     permission_callback: PermissionCallback | None = None,
@@ -242,7 +246,7 @@ def run_agent_with_trace(
     tools_by_name = {agent_tool.name: agent_tool for agent_tool in agent_tools}
     definitions_by_name = _tool_definitions_by_name(tool_definitions)
     always_allowed_tools: set[str] = set()
-    messages = _build_initial_messages(prompt, history_messages, summary_memory, rag_memory)
+    messages = _build_initial_messages(prompt, history_messages, skills_context, summary_memory, rag_memory)
     traces: list[ToolTrace] = []
 
     for _ in range(max_steps):
@@ -274,6 +278,7 @@ def run_agent_stream(
     tools: list[BaseTool] | None = None,
     tool_definitions: list[ToolDefinition] | None = None,
     history_messages: list[BaseMessage] | None = None,
+    skills_context: str | None = None,
     summary_memory: str | None = None,
     rag_memory: str | None = None,
     permission_callback: PermissionCallback | None = None,
@@ -286,7 +291,7 @@ def run_agent_stream(
     tools_by_name = {agent_tool.name: agent_tool for agent_tool in agent_tools}
     definitions_by_name = _tool_definitions_by_name(tool_definitions)
     always_allowed_tools: set[str] = set()
-    messages = _build_initial_messages(prompt, history_messages, summary_memory, rag_memory)
+    messages = _build_initial_messages(prompt, history_messages, skills_context, summary_memory, rag_memory)
     traces: list[ToolTrace] = []
 
     for _ in range(max_steps):
@@ -345,12 +350,13 @@ def run_agent(
     model: BaseChatModel | None = None,
     tools: list[BaseTool] | None = None,
     history_messages: list[BaseMessage] | None = None,
+    skills_context: str | None = None,
     summary_memory: str | None = None,
     rag_memory: str | None = None,
 ) -> str:
     """运行一次用户输入，并返回最终 assistant 文本。"""
     graph = create_agent_graph(model=model, tools=tools)
-    messages = _build_initial_messages(prompt, history_messages, summary_memory, rag_memory)
+    messages = _build_initial_messages(prompt, history_messages, skills_context, summary_memory, rag_memory)
     result: dict[str, Any] = graph.invoke({"messages": messages})
     messages = result["messages"]
     final = messages[-1]

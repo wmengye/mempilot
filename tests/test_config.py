@@ -40,6 +40,8 @@ def test_write_and_load_config_round_trip_excludes_unset_values(tmp_path: Path) 
                 "danger_level": "safe",
             }
         ],
+        skills_dir="skills",
+        skills=["python-coding", "rag-debug"],
     )
 
     write_config(config, path)
@@ -55,6 +57,8 @@ def test_write_and_load_config_round_trip_excludes_unset_values(tmp_path: Path) 
     assert raw["project_rag_limit"] == 3
     assert raw["mcp_enabled"] is True
     assert raw["mcp_servers"][0]["name"] == "mock"
+    assert raw["skills_dir"] == "skills"
+    assert raw["skills"] == ["python-coding", "rag-debug"]
     assert load_config(path) == config
 
 
@@ -100,6 +104,9 @@ def test_config_from_dict_validates_integer_and_boolean_fields() -> None:
 
     with pytest.raises(ValueError, match="mcp_servers must be a list of objects"):
         config_from_dict({"mcp_servers": "server"})
+
+    with pytest.raises(ValueError, match="skills must be a list of strings"):
+        config_from_dict({"skills": "python-coding"})
 
 
 def test_config_to_dict_can_include_missing_values() -> None:

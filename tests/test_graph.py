@@ -176,6 +176,26 @@ def test_run_agent_with_trace_sends_rag_memory_between_summary_and_short_term_me
     assert captured_messages[5].content == "我长期偏好什么技术？"
 
 
+def test_run_agent_with_trace_sends_skills_before_memory() -> None:
+    model = CapturingToolCapableFakeModel(responses=[AIMessage(content="skill used")])
+
+    trace = run_agent_with_trace(
+        "write python",
+        model=model,
+        history_messages=[HumanMessage(content="previous")],
+        skills_context="## Skill: python-coding\nWrite clear Python.",
+        summary_memory="summary memory",
+        rag_memory="rag memory",
+    )
+
+    captured_messages = model.captured_inputs[0]
+    assert trace.answer == "skill used"
+    assert "Skill: python-coding" in captured_messages[1].content
+    assert "summary memory" in captured_messages[2].content
+    assert "rag memory" in captured_messages[3].content
+    assert captured_messages[5].content == "previous"
+
+
 def test_run_agent_with_trace_sends_tool_use_instruction_without_history() -> None:
     model = CapturingToolCapableFakeModel(responses=[AIMessage(content="好的。")])
 

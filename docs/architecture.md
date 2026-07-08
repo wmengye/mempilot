@@ -9,6 +9,7 @@ flowchart TD
     UI["CLI / Chat / Textual TUI"] --> Agent["LangGraph Agent Runtime"]
     Agent --> Tools["Tool Registry"]
     Agent --> Policy["Permission Policy"]
+    Agent --> Skills["Skills Context Layer"]
     Tools --> Builtins["Built-in Tools"]
     Tools --> MCP["MCP stdio Adapter"]
     Agent --> Memory["Memory Context Builder"]
@@ -52,6 +53,16 @@ Tools are described by `ToolDefinition`, which carries:
 
 Built-in tools and MCP tools are converted into the same structure. This keeps
 tool execution, permission checks, tracing, and run history consistent.
+
+## Skills
+
+Skills are Markdown files that capture reusable task guidance. Selected skills
+are loaded from the configured skills directory and injected as system context
+for the current run.
+
+This keeps repeated workflows, coding conventions, review checklists, and RAG
+debugging procedures out of one large global prompt while still making them
+available when needed.
 
 ## Permission Governance
 

@@ -52,6 +52,8 @@ class TuiOptions:
     tool_allow: Optional[str]
     tool_deny: Optional[str]
     mcp: bool
+    skills_dir: str
+    skills: Optional[str]
     project_root: str
     project_include: str
     project_exclude: str
@@ -217,6 +219,8 @@ def build_ask_command(prompt: str, options: TuiOptions, *, executable: str | Non
     _append_value(args, "--tool-allow", options.tool_allow)
     _append_value(args, "--tool-deny", options.tool_deny)
     _append_dual_flag(args, "--mcp", "--no-mcp", options.mcp)
+    _append_value(args, "--skills-dir", options.skills_dir)
+    _append_value(args, "--skill", options.skills)
     return args
 
 
@@ -554,6 +558,7 @@ class PiPythonLiteTui(App[None]):
             f"rag: {self.options.rag}",
             f"project_rag: {self.options.project_rag}",
             f"mcp: {self.options.mcp}",
+            f"skills: {self.options.skills or '-'}",
             f"memory_uri: {self.options.memory_uri}",
             f"embedding: {self.options.embedding_provider}",
             f"embedding_dim: {self.options.embedding_dimension or '-'}",

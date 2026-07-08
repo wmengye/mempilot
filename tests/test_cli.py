@@ -11,6 +11,8 @@ from pi_python_lite.cli import (
     _default_memory_limit,
     _default_memory_uri,
     _default_mcp_enabled,
+    _default_skills,
+    _default_skills_dir,
     _default_session_path,
     _default_summary_threshold,
     _policy_permission_callback,
@@ -134,6 +136,8 @@ def test_cli_defaults_read_project_config(tmp_path: Path, monkeypatch) -> None:
             embedding_dimension=1024,
         summary_threshold=12,
         mcp_enabled=True,
+        skills_dir="custom-skills",
+        skills=["python-coding"],
     )
     )
 
@@ -144,6 +148,8 @@ def test_cli_defaults_read_project_config(tmp_path: Path, monkeypatch) -> None:
     assert _default_embedding_dimension() == 1024
     assert _default_summary_threshold() == 12
     assert _default_mcp_enabled() is True
+    assert _default_skills_dir() == "custom-skills"
+    assert _default_skills() == "python-coding"
 
 
 def test_tool_policy_options_build_policy() -> None:
@@ -316,6 +322,8 @@ def test_run_replay_uses_recorded_options(tmp_path: Path, monkeypatch) -> None:
                 "tool_allow": "edit_file_tool",
                 "tool_deny": "run_bash_tool",
                 "mcp": False,
+                "skills_dir": "skills",
+                "skills": None,
             },
         )
     ]

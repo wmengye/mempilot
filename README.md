@@ -13,6 +13,7 @@ LangGraph, Milvus, Textual, and LangSmith.
 
 - LangGraph-based local agent runtime
 - Tool calling for file read/write/edit, shell commands, search, grep, and weather
+- Markdown-based Skills for reusable task guidance
 - MCP stdio client adapter for external tool servers
 - Permission governance for write, command, and destructive tools
 - Three-layer memory: short-term context, summary memory, Milvus long-term memory
@@ -33,6 +34,8 @@ CLI / Chat / Textual TUI
 Agent Runtime (LangGraph)
         |
 Tool Registry + Permission Policy
+        |
+Skills Context Layer
         |
 MCP Adapter (optional stdio servers)
         |
@@ -123,6 +126,7 @@ More walkthroughs:
 - [Document RAG](examples/document_rag.md)
 - [Textual TUI](examples/tui.md)
 - [Architecture](docs/architecture.md)
+- [Skills](docs/skills.md)
 - [Security Notes](docs/security.md)
 - [GitHub Publish Guide](docs/github_publish.md)
 
@@ -307,6 +311,30 @@ Explicit allow/deny lists are also supported:
 ```powershell
 python -m pi_python_lite ask "Create a note" --tool-allow write_file_tool
 python -m pi_python_lite ask "Run a command" --tool-deny run_bash_tool
+```
+
+## Skills
+
+Skills are Markdown files that capture reusable task guidance and inject it into
+the agent context for one run.
+
+Built-in example skills:
+
+- `python-coding`
+- `code-review`
+- `rag-debug`
+
+```powershell
+python -m pi_python_lite skills-list
+python -m pi_python_lite skills-show python-coding
+python -m pi_python_lite skills-init api-design --description "API design workflow"
+python -m pi_python_lite ask --stream --skill python-coding "Write a clean Python solution."
+```
+
+Use multiple skills with a comma-separated list:
+
+```powershell
+python -m pi_python_lite ask --stream --skill python-coding,rag-debug "Debug this RAG issue."
 ```
 
 ## MCP Tools
